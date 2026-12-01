@@ -382,7 +382,7 @@ extension NightscoutService: RemoteDataService {
             return
         }
 
-        let (changed, switches, previous) = Self.profileUploads(for: stored, after: lastUploadedProfile.value)
+        let (changed, switches, previous) = Self.profileUploads(for: stored, after: lastUploadedProfile.value, remoteProfileCommands: Self.remoteProfileCommands(supported: serviceDelegate?.supportedRemoteActions ?? []))
 
         guard !changed.isEmpty else {
             return
@@ -407,6 +407,11 @@ extension NightscoutService: RemoteDataService {
         stateDelegate?.pluginDidUpdateState(self)
     }
 
+    /// The profile command keys for the remote actions the host app performs.
+    static func remoteProfileCommands(supported: Set<RemoteActionKind>) -> [String] {
+        remoteProfileCommands.filter { supported.contains(RemoteActionKind(rawValue: $0)) }
+    }
+
     static func profileContent(_ profileSet: ProfileSet) -> String? {
         var representation = profileSet.dictionaryRepresentation
         representation["startDate"] = nil
@@ -419,13 +424,13 @@ extension NightscoutService: RemoteDataService {
     
     /// The profile sets that differ from the one uploaded before them, a Profile Switch treatment for each change of the
     /// active profile (a rename is not one), and the content of the last profile set.
-    static func profileUploads(for stored: [StoredSettings], after lastUploaded: String?) -> (profileSets: [ProfileSet], switches: [ProfileSwitchNightscoutTreatment], lastUploaded: String?) {
+    static func profileUploads(for stored: [StoredSettings], after lastUploaded: String?, remoteProfileCommands: [String] = remoteProfileCommands) -> (profileSets: [ProfileSet], switches: [ProfileSwitchNightscoutTreatment], lastUploaded: String?) {
         var previous = lastUploaded
         var previousActiveProfile = lastUploaded.flatMap(activeProfileName(inContent:))
         var profileSets: [ProfileSet] = []
         var switches: [ProfileSwitchNightscoutTreatment] = []
         for settings in stored {
-            guard let profileSet = settings.profileSet else {
+            guard let profileSet = settings.profileSet(remoteProfileCommands: remoteProfileCommands) else {
                 continue
             }
             let content = profileContent(profileSet)
@@ -557,6 +562,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
         }
         
         var commandType: RemoteNotificationResponseManager.CommandType = .bolus // Default, will be set in switch
+        let request = DoseMetadata.RemoteRequest(serviceIdentifier: pluginIdentifier, requestId: remoteNotification.id, requester: remoteNotification.enteredBy, requestedAt: remoteNotification.sentAt)
         var success = false
         var message = ""
         
@@ -597,7 +603,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
 
             case .profileSwitch(let profileCommand):
                 commandType = .profileSwitch
-                try await self.serviceDelegate?.switchRemoteTherapyProfile(name: profileCommand.name, expectedFingerprint: profileCommand.fingerprint)
+                try await self.serviceDelegate?.switchRemoteTherapyProfile(name: profileCommand.name, expectedFingerprint: profileCommand.fingerprint, request: request)
                 success = true
                 message = action.therapyProfileSuccessMessage ?? ""
 
@@ -607,13 +613,13 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
                     throw RemoteProfileCommandError.missingFingerprint
                 }
                 let profile = try TherapyProfile(name: profileCommand.name, compactValues: profileCommand.values, timeZone: .current)
-                try await self.serviceDelegate?.saveRemoteTherapyProfile(profile, originalName: profileCommand.originalName, expectedFingerprint: profileCommand.baseFingerprint)
+                try await self.serviceDelegate?.saveRemoteTherapyProfile(profile, originalName: profileCommand.originalName, expectedFingerprint: profileCommand.baseFingerprint, request: request)
                 success = true
                 message = action.therapyProfileSuccessMessage ?? ""
 
             case .profileDelete(let profileCommand):
                 commandType = .profileDelete
-                try await self.serviceDelegate?.deleteRemoteTherapyProfile(name: profileCommand.name, expectedFingerprint: profileCommand.fingerprint)
+                try await self.serviceDelegate?.deleteRemoteTherapyProfile(name: profileCommand.name, expectedFingerprint: profileCommand.fingerprint, request: request)
                 success = true
                 message = action.therapyProfileSuccessMessage ?? ""
 
@@ -622,7 +628,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
                 guard let baseFingerprint = scheduledSwitchesCommand.baseFingerprint else {
                     throw RemoteProfileCommandError.missingScheduledSwitchesFingerprint
                 }
-                try await self.serviceDelegate?.saveRemoteScheduledProfileSwitches(scheduledSwitchesCommand.entries, expectedFingerprint: baseFingerprint)
+                try await self.serviceDelegate?.saveRemoteScheduledProfileSwitches(scheduledSwitchesCommand.entries, expectedFingerprint: baseFingerprint, request: request)
                 success = true
                 message = action.therapyProfileSuccessMessage ?? ""
             }

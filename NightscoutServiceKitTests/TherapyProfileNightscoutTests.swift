@@ -96,6 +96,7 @@ final class TherapyProfileNightscoutTests: XCTestCase {
         let target = try XCTUnwrap(limits["target"] as? [String: Double])
         XCTAssertEqual(target["min"], 87)
         XCTAssertEqual(target["max"], 180)
+        XCTAssertEqual(target["step"], 5)
         XCTAssertEqual(profileSet.defaultProfile, "Sport")
 
         XCTAssertNil(settings(date: Date(), active: nil, profiles: []).profileSet?.profileEditLimits)
@@ -357,6 +358,26 @@ final class TherapyProfileNightscoutTests: XCTestCase {
         XCTAssertNil(settings.profileSet?.remoteCommands)
     }
 
+    func testProfileSetListsOnlyTheProfileCommandsTheHostPerforms() {
+        var settings = settings(date: Date(), active: nil, profiles: [])
+        settings.pumpSupportedBasalRates = [0, 0.05, 0.1]
+        settings.deviceToken = "token"
+        XCTAssertEqual(NightscoutService.remoteProfileCommands(supported: [.bolus, .profileSwitch]), ["profile-switch"])
+        XCTAssertEqual(NightscoutService.remoteProfileCommands(supported: RemoteActionKind.profileActions), NightscoutService.remoteProfileCommands)
+        XCTAssertNil(settings.profileSet(remoteProfileCommands: NightscoutService.remoteProfileCommands(supported: [.override, .cancelOverride, .carbs, .bolus]))?.remoteCommands)
+        XCTAssertEqual(settings.profileSet(remoteProfileCommands: ["profile-switch"])?.remoteCommands, ["profile-switch"])
+    }
+
+    func testProfileSetCarriesTheFingerprintLoopChecksForEachProfile() throws {
+        let profileSet = try XCTUnwrap(settings(date: Date(), active: "Sport", profiles: profiles).profileSet)
+        let fingerprints = try XCTUnwrap(profileSet.profileFingerprints)
+        XCTAssertEqual(Set(fingerprints.keys), Set(profileSet.store.keys))
+        let stored = settings(date: Date(), active: "Sport", profiles: profiles)
+        for profile in stored.resolvedTherapyProfiles {
+            XCTAssertTrue(profile.matches(fingerprint: try XCTUnwrap(fingerprints[profile.name])), profile.name)
+        }
+    }
+
     // MARK: Scheduled switches
 
     private let weekend = ScheduledProfileSwitch(id: "w", profileName: "Sport", weekday: 7, time: 25200, paused: true)
@@ -394,9 +415,10 @@ final class TherapyProfileNightscoutTests: XCTestCase {
 
     func testProfileSwitchNotesFollowTheTrigger() throws {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
-        func switchNotes(_ trigger: TherapyProfileSwitchTrigger?) throws -> String? {
+        func switchNotes(_ trigger: TherapyProfileSwitchTrigger?, requester: String? = nil) throws -> String? {
             var switched = settings(date: start.addingTimeInterval(60), active: "Sport", profiles: profiles)
             switched.activeProfileSwitchTrigger = trigger
+            switched.activeProfileSwitchRequest = requester.map { DoseMetadata.RemoteRequest(serviceIdentifier: "NightscoutService", requester: $0) }
             let result = NightscoutService.profileUploads(for: [settings(date: start, active: nil, profiles: profiles), switched], after: nil)
             XCTAssertEqual(result.switches.count, 1)
             let treatment = try XCTUnwrap(result.switches.first)
@@ -405,6 +427,7 @@ final class TherapyProfileNightscoutTests: XCTestCase {
         }
         XCTAssertEqual(try switchNotes(.scheduled), "Scheduled")
         XCTAssertEqual(try switchNotes(.remote), "Remote")
+        XCTAssertEqual(try switchNotes(.remote, requester: "Mom"), "Remote (Mom)")
         XCTAssertNil(try switchNotes(.local))
         XCTAssertNil(try switchNotes(nil))
     }

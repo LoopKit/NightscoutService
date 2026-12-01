@@ -89,6 +89,11 @@ extension StoredSettings {
     }
 
     var profileSet: ProfileSet? {
+        profileSet(remoteProfileCommands: NightscoutService.remoteProfileCommands)
+    }
+
+    /// The profile document; `remoteProfileCommands` are the profile commands the host app performs.
+    func profileSet(remoteProfileCommands: [String]) -> ProfileSet? {
         guard let bloodGlucoseUnit = bloodGlucoseUnit, let profile = profile, let loopSettings = loopSettings else {
             return nil
         }
@@ -97,11 +102,13 @@ extension StoredSettings {
         let unit = glucoseTargetRangeSchedule?.unit ?? bloodGlucoseUnit
         let activeName = TherapyProfiles.activeName(activeProfileName)
         var store: [String: ProfileSet.Profile] = [:]
+        var fingerprints: [String: String] = [:]
         for therapyProfile in resolvedTherapyProfiles {
             guard let storeProfile = therapyProfile.nightscoutProfile(unit: unit) else {
                 return nil
             }
             store[therapyProfile.name] = storeProfile
+            fingerprints[therapyProfile.name] = therapyProfile.fingerprint(unit: unit)
         }
         store[activeName] = profile
         let editLimits = therapyProfileValidator?.editLimits(unit: unit)
@@ -118,9 +125,10 @@ extension StoredSettings {
             timeZone: controllerTimeZone.identifier,
             profileEditLimits: editLimits.map { ProfileEditLimits($0) },
             // Remote profile commands need remote notifications, a pump and a maximum basal rate.
-            remoteCommands: deviceToken != nil && editLimits != nil ? NightscoutService.remoteProfileCommands : nil,
+            remoteCommands: deviceToken != nil && editLimits != nil && !remoteProfileCommands.isEmpty ? remoteProfileCommands : nil,
             scheduledSwitches: scheduledSwitches.map { ProfileSet.ScheduledSwitch(id: $0.id, profile: $0.profileName, weekday: $0.weekday, time: Int($0.time), paused: $0.paused) },
-            scheduledSwitchesFingerprint: ScheduledProfileSwitches.fingerprint(scheduledSwitches))
+            scheduledSwitchesFingerprint: ScheduledProfileSwitches.fingerprint(scheduledSwitches),
+            profileFingerprints: fingerprints)
     }
 
     /// The note of the Profile Switch treatment for a switch to these settings' active profile.
@@ -129,6 +137,9 @@ extension StoredSettings {
         case .scheduled?:
             return "Scheduled"
         case .remote?:
+            if let requester = activeProfileSwitchRequest?.requester, !requester.isEmpty {
+                return "Remote (\(requester))"
+            }
             return "Remote"
         default:
             return nil
