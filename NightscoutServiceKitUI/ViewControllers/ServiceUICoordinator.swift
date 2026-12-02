@@ -90,6 +90,7 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
             viewModel.didLogout = completeLogout
             let view = ServiceStatusView(viewModel: viewModel, otpViewModel: OTPViewModel(otpManager: service!.otpManager))
             let hostedView = hostingController(rootView: view)
+            hostedView.isModalInPresentation = false
             return hostedView
         }
     }
