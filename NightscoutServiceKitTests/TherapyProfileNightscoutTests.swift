@@ -418,7 +418,7 @@ final class TherapyProfileNightscoutTests: XCTestCase {
         func switchNotes(_ trigger: TherapyProfileSwitchTrigger?, requester: String? = nil) throws -> String? {
             var switched = settings(date: start.addingTimeInterval(60), active: "Sport", profiles: profiles)
             switched.activeProfileSwitchTrigger = trigger
-            switched.activeProfileSwitchRequest = requester.map { DoseMetadata.RemoteRequest(serviceIdentifier: "NightscoutService", requester: $0) }
+            switched.activeProfileSwitchRequest = requester.map { RemoteRequest(serviceIdentifier: "NightscoutService", requester: $0) }
             let result = NightscoutService.profileUploads(for: [settings(date: start, active: nil, profiles: profiles), switched], after: nil)
             XCTAssertEqual(result.switches.count, 1)
             let treatment = try XCTUnwrap(result.switches.first)

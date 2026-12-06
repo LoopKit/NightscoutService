@@ -562,7 +562,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
         }
         
         var commandType: RemoteNotificationResponseManager.CommandType = .bolus // Default, will be set in switch
-        let request = DoseMetadata.RemoteRequest(serviceIdentifier: pluginIdentifier, requestId: remoteNotification.id, requester: remoteNotification.enteredBy, requestedAt: remoteNotification.sentAt)
+        let request = RemoteRequest(serviceIdentifier: pluginIdentifier, requestId: remoteNotification.id, requester: remoteNotification.enteredBy, requestedAt: remoteNotification.sentAt)
         var success = false
         var message = ""
         
