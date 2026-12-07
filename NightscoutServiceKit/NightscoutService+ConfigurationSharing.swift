@@ -9,15 +9,15 @@
 import Foundation
 import LoopKit
 
-extension NightscoutService: DeviceConfigurationSharing {
-    public func exportConfiguration() -> SharedDeviceConfiguration {
+extension NightscoutService: PluginConfigurationSharing {
+    public func exportConfiguration() -> SharedPluginConfiguration {
         var state: [String: Any] = [:]
         state["siteURL"] = siteURL?.absoluteString
         state["apiSecret"] = apiSecret
-        return SharedDeviceConfiguration(managerIdentifier: pluginIdentifier, asOf: Date(), state: state)
+        return SharedPluginConfiguration(managerIdentifier: pluginIdentifier, asOf: Date(), state: state)
     }
 
-    public convenience init?(adopting configuration: SharedDeviceConfiguration, localState: [String: Any]?) {
+    public convenience init?(adopting configuration: SharedPluginConfiguration, localState: [String: Any]?) {
         guard configuration.managerIdentifier == "NightscoutService",
               let siteURL = (configuration.state["siteURL"] as? String).flatMap(URL.init(string:)),
               let apiSecret = configuration.state["apiSecret"] as? String, !apiSecret.isEmpty else {
