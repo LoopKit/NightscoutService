@@ -36,6 +36,7 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
     private var currentScreen: ServiceScreen { return screenStack.last! }
 
     private var service: NightscoutService?
+    private var credentialsViewModel: CredentialsViewModel?
 
     init(service: NightscoutService? = nil, colorPalette: LoopUIColorPalette) {
         self.service = service
@@ -58,6 +59,7 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        presentationController?.delegate = self
 
         if service?.isOnboarded == true {
             screenStack = [.status]
@@ -80,8 +82,9 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
             }
 
             let model = CredentialsViewModel(service: service!)
-            model.didSucceed = completeLogin
-            model.didCancel = completeLogout
+            model.didSucceed = { [weak self] in self?.completeLogin() }
+            model.didCancel = { [weak self] in self?.completeLogout() }
+            credentialsViewModel = model
             let view = CredentialsView(viewModel: model, url: service?.siteURL?.absoluteString ?? "", apiSecret: service?.apiSecret ?? "", allowCancel: true)
             let hostedView = hostingController(rootView: view)
             return hostedView
@@ -95,7 +98,7 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
     }
     
     private func hostingController<Content: View>(rootView: Content) -> DismissibleHostingController<some View> {
-        return DismissibleHostingController(content: rootView, colorPalette: colorPalette)
+        return DismissibleHostingController(content: rootView, isModalInPresentation: false, colorPalette: colorPalette)
     }
 
     private func stepFinished() {
@@ -121,9 +124,23 @@ class ServiceUICoordinator: UINavigationController, ServiceOnboarding, Completio
     }
 
     private func completeLogout() {
+        // A pending credentials check must not onboard a cancelled service.
+        credentialsViewModel?.didSucceed = nil
+        credentialsViewModel?.didCancel = nil
+        credentialsViewModel = nil
         self.service?.completeDelete()
         self.service = nil
         stepFinished()
+    }
+}
+
+extension ServiceUICoordinator: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        if service?.isOnboarded == false {
+            completeLogout()
+        } else {
+            completionDelegate?.completionNotifyingDidComplete(self)
+        }
     }
 }
 
