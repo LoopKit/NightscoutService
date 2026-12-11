@@ -212,7 +212,7 @@ extension StoredDosingDecision.Issue {
 extension StoredDosingDecision.StoredDeviceHighlight {
     var reservoirLevelOverride: NightscoutSeverityLevel {
         switch state {
-        case .normalPump, .normalCGM:
+        case .normalPump, .normalCGM, .busy:
             return .none
         case .warning:
             return .warn
